@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Ovo Pixel: A Forja do Dragão</title>
+<meta name="description" content="Um clicker pixel art onde você choca e cria um dragão">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><rect width=%2216%22 height=%2216%22 fill=%22%237c3aed%22/><rect x=%224%22 y=%224%22 width=%228%22 height=%228%22 fill=%22%23a855f7%22/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-dark:#140f1f;
+    --bg-mid:#1d1430;
+    --bg-panel:#271a3f;
+    --bg-panel-2:#32224f;
+    --violet:#7c3aed;
+    --violet-light:#a855f7;
+    --violet-pale:#d8b4fe;
+    --gold:#ffb347;
+    --lava:#ff6b35;
+    --teal:#2dd4bf;
+    --cream:#f5f0e8;
+    --dim:#9a8bb5;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background:var(--bg-dark);
+    overflow:hidden;
+    touch-action:manipulation;
+    user-select:none; -webkit-user-select:none;
+  }
+  body{
+    font-family:'VT323', monospace;
+    color:var(--cream);
+    display:flex; justify-content:center;
+  }
+  .pixel-font{ font-family:'Press Start 2P', monospace; }
+
+  #app{
+    width:100%; max-width:480px; height:100dvh; height:100vh;
+    display:flex; flex-direction:column;
+    background:linear-gradient(180deg, var(--bg-dark) 0%, #1a1128 100%);
+    position:relative;
+    border-left:3px solid var(--bg-panel-2);
+    border-right:3px solid var(--bg-panel-2);
+    overflow:hidden;
+  }
+  #app.shake{ animation:shakeAnim .35s ease; }
+  @keyframes shakeAnim{
+    0%,100%{ transform:translate(0,0); }
+    20%{ transform:translate(-6px,3px); }
+    40%{ transform:translate(5px,-4px); }
+    60%{ transform:translate(-4px,-2px); }
+    80%{ transform:translate(6px,2px); }
+  }
+
+  /* ---------- TOPBAR ---------- */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 12px;
+    background:var(--bg-panel);
+    border-bottom:4px solid var(--bg-panel-2);
+    padding-top:max(10px, env(safe-area-inset-top));
+    z-index:5;
+  }
+  .stat{
+    display:flex; align-items:center; gap:6px;
+  }
+  .stat .icon{ font-size:20px; filter:drop-shadow(0 0 4px rgba(168,85,247,.6)); }
+  .stat .value{ font-size:22px; line-height:1; color:var(--violet-pale); }
+  .stat .sub{ font-size:14px; color:var(--dim); display:block; }
+  #sound-btn{
+    background:var(--bg-panel-2); border:2px solid var(--violet);
+    color:var(--cream); font-size:18px; border-radius:6px;
+    width:38px; height:38px; cursor:pointer;
+  }
+  #sound-btn:active{ transform:scale(0.9); }
+
+  /* ---------- STAGE ---------- */
+  .stage{
+    flex:1; position:relative; overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+    background:
+      radial-gradient(ellipse at 50% 40%, rgba(124,58,237,.25), transparent 60%),
+      linear-gradient(180deg, #1a1128 0%, #140f1f 55%, #0d0815 100%);
+  }
+  .ember{
+    position:absolute; bottom:-10px; border-radius:2px;
+    background:var(--lava); opacity:.7; pointer-events:none;
+    animation:emberRise linear infinite;
+  }
+  @keyframes emberRise{
+    0%{ transform:translateY(0) translateX(0); opacity:.8;}
+    100%{ transform:translateY(-340px) translateX(var(--drift,10px)); opacity:0;}
+  }
+  .stage-label{
+    position:absolute; top:10px; left:0; right:0;
+    text-align:center; font-size:12px; color:var(--gold);
+    letter-spacing:1px; text-transform:uppercase;
+  }
+  #sprite-btn{
+    background:transparent; border:none; padding:0; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    width:min(60vw, 260px); height:min(60vw, 260px);
+    transition:transform .08s ease;
+    filter:drop-shadow(0 6px 10px rgba(0,0,0,.5));
+  }
+  #sprite-btn.tap{ transform:scale(0.92); }
+  #sprite-canvas{
+    width:100%; height:100%;
+    image-rendering:pixelated;
+    image-rendering:-moz-crisp-edges;
+    image-rendering:crisp-edges;
+  }
+  .floater{
+    position:absolute; pointer-events:none;
+    font-family:'Press Start 2P', monospace; font-size:14px;
+    color:var(--gold); white-space:nowrap;
+    animation:floatUp .8s ease-out forwards;
+    text-shadow:2px 2px 0 rgba(0,0,0,.5);
+    z-index:6;
+  }
+  .floater.crit{ color:var(--lava); font-size:17px; }
+  @keyframes floatUp{
+    0%{ transform:translate(-50%,0) scale(1); opacity:1; }
+    100%{ transform:translate(-50%,-70px) scale(1.15); opacity:0; }
+  }
+  .particle{
+    position:absolute; width:6px; height:6px; pointer-events:none;
+    animation:particleFly .6s ease-out forwards; z-index:5;
+  }
+  @keyframes particleFly{
+    to{ transform:translate(var(--dx),var(--dy)) scale(0); opacity:0; }
+  }
+
+  /* ---------- TABS ---------- */
+  .tabs{
+    display:flex; background:var(--bg-panel); border-top:4px solid var(--bg-panel-2);
+  }
+  .tab-btn{
+    flex:1; padding:12px 4px; background:transparent; border:none;
+    color:var(--dim); font-family:'Press Start 2P',monospace; font-size:11px;
+    cursor:pointer; border-bottom:3px solid transparent;
+  }
+  .tab-btn.active{ color:var(--cream); border-bottom:3px solid var(--violet-light); }
+
+  /* ---------- PANELS ---------- */
+  .panel{
+    height:38vh; min-height:220px; overflow-y:auto;
+    background:var(--bg-mid);
+    padding:10px 12px 20px;
+    padding-bottom:calc(20px + env(safe-area-inset-bottom));
+  }
+  .panel[hidden]{ display:none; }
+  .panel-title{ font-size:12px; color:var(--violet-pale); margin:4px 0 10px; }
+
+  .shop-item{
+    display:flex; align-items:center; gap:10px;
+    background:var(--bg-panel); border:2px solid var(--bg-panel-2);
+    border-radius:8px; padding:8px 10px; margin-bottom:8px;
+  }
+  .shop-item .icon-box{
+    width:40px; height:40px; flex:none; border-radius:6px;
+    background:var(--bg-panel-2); display:flex; align-items:center; justify-content:center;
+    font-size:20px; border:2px solid #4a3370;
+  }
+  .shop-item .info{ flex:1; min-width:0; }
+  .shop-item .name{ font-size:16px; color:var(--cream); line-height:1.1; }
+  .shop-item .desc{ font-size:13px; color:var(--dim); line-height:1.1; }
+  .shop-item .owned{ font-size:12px; color:var(--teal); }
+  .buy-btn{
+    flex:none; font-family:'Press Start 2P',monospace; font-size:10px;
+    background:var(--violet); color:#fff; border:none; border-radius:6px;
+    padding:10px 8px; min-width:64px; cursor:pointer; line-height:1.4;
+  }
+  .buy-btn:disabled{ background:#3a2f4d; color:#665c7d; cursor:not-allowed; }
+  .buy-btn:not(:disabled):active{ transform:scale(0.93); }
+
+  .ach-item{
+    display:flex; align-items:center; gap:10px;
+    background:var(--bg-panel); border:2px solid var(--bg-panel-2);
+    border-radius:8px; padding:8px 10px; margin-bottom:8px;
+    opacity:.4; filter:grayscale(1);
+  }
+  .ach-item.unlocked{ opacity:1; filter:none; border-color:var(--gold); }
+  .ach-item .icon-box{
+    width:36px; height:36px; flex:none; border-radius:50%;
+    background:var(--bg-panel-2); display:flex; align-items:center; justify-content:center;
+    font-size:18px;
+  }
+  .ach-item .name{ font-size:15px; color:var(--cream); }
+  .ach-item .desc{ font-size:12px; color:var(--dim); }
+
+  /* ---------- TOASTS ---------- */
+  #toast-wrap{
+    position:absolute; top:8px; left:0; right:0;
+    display:flex; flex-direction:column; align-items:center; gap:6px;
+    pointer-events:none; z-index:20;
+  }
+  .toast{
+    background:var(--bg-panel); border:2px solid var(--gold);
+    color:var(--cream); padding:8px 14px; border-radius:8px;
+    font-size:14px; max-width:88%; text-align:center;
+    box-shadow:0 4px 10px rgba(0,0,0,.4);
+    animation:toastIn .3s ease, toastOut .4s ease 2.6s forwards;
+  }
+  @keyframes toastIn{ from{ transform:translateY(-20px); opacity:0;} to{ transform:translateY(0); opacity:1;} }
+  @keyframes toastOut{ to{ transform:translateY(-20px); opacity:0;} }
+
+  ::-webkit-scrollbar{ width:6px; }
+  ::-webkit-scrollbar-thumb{ background:var(--violet); border-radius:4px; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="toast-wrap"></div>
+
+  <header class="topbar">
+    <div class="stat">
+      <span class="icon">💎</span>
+      <div>
+        <span class="value pixel-font" id="gem-count">0</span>
+        <span class="sub" id="gps-count">+0/s</span>
+      </div>
+    </div>
+    <button id="sound-btn" title="Som">🔊</button>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="stage-label pixel-font" id="stage-label">Ovo de Dragão</div>
+    <button id="sprite-btn" aria-label="Clique para ganhar gemas">
+      <canvas id="sprite-canvas" width="44" height="44"></canvas>
+    </button>
+  </main>
+
+  <nav class="tabs">
+    <button class="tab-btn active pixel-font" data-tab="shop">🛒 Loja</button>
+    <button class="tab-btn pixel-font" data-tab="ach">🏆 Conquistas</button>
+  </nav>
+
+  <section class="panel" id="shop-panel">
+    <div class="panel-title pixel-font">Loja</div>
+    <div id="shop-list"></div>
+  </section>
+
+  <section class="panel" id="ach-panel" hidden>
+    <div class="panel-title pixel-font">Conquistas</div>
+    <div id="ach-list"></div>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   ESTADO DO JOGO
+============================================================ */
+const STORAGE_KEY = "pixelDragonClicker_v1";
+
+const UPGRADES = [
+  { id:"pickaxe",    name:"Picareta de Pedra", desc:"+1 gema por clique",              icon:"⛏️", baseCost:15,     type:"click",     value:1 },
+  { id:"hammer",     name:"Martelo de Ferro",  desc:"+5 gemas por clique",             icon:"🔨", baseCost:120,    type:"click",     value:5 },
+  { id:"glove",      name:"Luva Encantada",    desc:"Dobra o poder de clique",         icon:"🧤", baseCost:600,    type:"clickMult", value:2 },
+  { id:"miner",      name:"Mineirinho Pixel",  desc:"+1 gema por segundo",             icon:"⛑️", baseCost:60,     type:"gps",       value:1 },
+  { id:"furnace",    name:"Fornalha",          desc:"+5 gemas por segundo",            icon:"🔥", baseCost:300,    type:"gps",       value:5 },
+  { id:"babydragon", name:"Dragão Auxiliar",   desc:"+20 gemas por segundo",           icon:"🐣", baseCost:1200,   type:"gps",       value:20 },
+  { id:"volcano",    name:"Vulcão Pessoal",    desc:"+100 gemas por segundo",          icon:"🌋", baseCost:6000,   type:"gps",       value:100 },
+  { id:"ring",       name:"Anel do Poder",     desc:"Dobra o poder de clique de novo", icon:"💍", baseCost:22000,  type:"clickMult", value:2 },
+  { id:"nest",       name:"Ninho Dourado",     desc:"+500 gemas por segundo",          icon:"🪺", baseCost:26000,  type:"gps",       value:500 },
+  { id:"crown",      name:"Coroa de Rubi",     desc:"+2500 gemas por segundo",         icon:"👑", baseCost:120000, type:"gps",       value:2500 },
+];
+
+const ACHIEVEMENTS = [
+  { id:"first_click", name:"Primeiro Toque",   desc:"Clique pela primeira vez",       icon:"🖱️", check:s=>s.totalClicks>=1 },
+  { id:"gems_100",     name:"Pé de Meia",       desc:"Junte 100 gemas",                icon:"💰", check:s=>s.totalEarned>=100 },
+  { id:"gems_1000",    name:"Colecionador",     desc:"Junte 1.000 gemas",              icon:"💎", check:s=>s.totalEarned>=1000 },
+  { id:"gems_10000",   name:"Rico em Gemas",    desc:"Junte 10.000 gemas",             icon:"💠", check:s=>s.totalEarned>=10000 },
+  { id:"gems_100000",  name:"Magnata",          desc:"Junte 100.000 gemas",            icon:"🏦", check:s=>s.totalEarned>=100000 },
+  { id:"first_upgrade",name:"Primeira Compra",  desc:"Compre qualquer item na loja",   icon:"🛒", check:s=>Object.keys(s.upgrades).length>0 },
+  { id:"stage_hatch",  name:"Está Chocando!",   desc:"Veja o ovo quase abrir",         icon:"🥚", check:s=>s.stage>=2 },
+  { id:"stage_baby",   name:"Olá, Pequenino",   desc:"Faça o dragão nascer",           icon:"🐲", check:s=>s.stage>=3 },
+  { id:"stage_full",   name:"Lendário",         desc:"Complete a evolução do dragão",  icon:"🐉", check:s=>s.stage>=4 },
+  { id:"gps_100",      name:"Produção em Massa",desc:"Alcance 100 gemas por segundo",  icon:"⚙️", check:s=>s.gps>=100 },
+  { id:"clicks_500",   name:"Dedo Cansado",     desc:"Clique 500 vezes",               icon:"👆", check:s=>s.totalClicks>=500 },
+];
+
+const STAGE_THRESHOLDS = [0, 100, 1000, 5000, 20000];
+const STAGE_NAMES = ["Ovo de Dragão", "Ovo Rachando", "Quase Chocando", "Dragãozinho", "Dragão Lendário"];
+
+let state = {
+  gems: 0,
+  totalEarned: 0,
+  totalClicks: 0,
+  clickPower: 1,
+  clickMult: 1,
+  gps: 0,
+  stage: 0,
+  upgrades: {},
+  achievements: {},
+  soundOn: true,
+  lastSave: Date.now(),
+};
+
+function computeStage(total){
+  let s = 0;
+  for(let i=0;i<STAGE_THRESHOLDS.length;i++){
+    if(total >= STAGE_THRESHOLDS[i]) s = i;
+  }
+  return s;
+}
+
+/* ============================================================
+   PERSISTÊNCIA
+============================================================ */
+function save(){
+  state.lastSave = Date.now();
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+}
+
+function load(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return;
+    const parsed = JSON.parse(raw);
+    Object.assign(state, parsed);
+    const elapsedSec = Math.min((Date.now() - (parsed.lastSave||Date.now()))/1000, 2*3600);
+    if(elapsedSec > 10 && state.gps > 0){
+      const offlineGain = Math.floor(state.gps * elapsedSec * 0.5);
+      if(offlineGain > 0){
+        state.gems += offlineGain;
+        state.totalEarned += offlineGain;
+        setTimeout(()=>toast("Bem-vindo de volta! +"+formatNum(offlineGain)+" gemas enquanto você estava fora"), 600);
+      }
+    }
+  }catch(e){}
+}
+
+/* ============================================================
+   ÁUDIO (Web Audio API, sem arquivos externos)
+============================================================ */
+let audioCtx = null;
+let musicTimer = null;
+
+function ensureAudio(){
+  if(!audioCtx){
+    try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; }
+  }
+  if(audioCtx.state === "suspended"){ audioCtx.resume(); }
+  if(state.soundOn && !musicTimer){ startMusic(); }
+}
+
+function playTone(freq, startTime, dur, type, peakGain){
+  if(!audioCtx || !state.soundOn) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, startTime);
+  gain.gain.setValueAtTime(0, startTime);
+  gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(startTime); osc.stop(startTime + dur + 0.05);
+}
+
+function playSound(kind){
+  if(!audioCtx || !state.soundOn) return;
+  const t = audioCtx.currentTime;
+  if(kind === "click"){ playTone(520, t, 0.08, "square", 0.06); }
+  else if(kind === "crit"){ playTone(660, t, 0.06, "square", 0.09); playTone(880, t+0.05, 0.08, "square", 0.08); }
+  else if(kind === "buy"){ playTone(392, t, 0.07, "triangle", 0.08); playTone(523, t+0.06, 0.09, "triangle", 0.08); }
+  else if(kind === "evolve"){ [523,659,784,1047].forEach((f,i)=>playTone(f, t+i*0.09, 0.14, "square", 0.09)); }
+  else if(kind === "achieve"){ playTone(784, t, 0.09, "triangle", 0.07); playTone(988, t+0.08, 0.12, "triangle", 0.07); }
+}
+
+const MELODY = [
+  {f:392,d:0.28},{f:0,d:0.14},{f:466,d:0.28},{f:0,d:0.14},
+  {f:523,d:0.28},{f:466,d:0.28},{f:392,d:0.28},{f:0,d:0.14},
+  {f:349,d:0.28},{f:0,d:0.14},{f:392,d:0.28},{f:0,d:0.14},
+  {f:466,d:0.42},{f:0,d:0.28},
+];
+const BASS = [
+  {f:196,d:1.4},{f:174,d:1.4},
+];
+
+function startMusic(){
+  if(musicTimer) return;
+  scheduleMusicLoop();
+}
+function stopMusic(){
+  if(musicTimer){ clearTimeout(musicTimer); musicTimer = null; }
+}
+function scheduleMusicLoop(){
+  if(!audioCtx || !state.soundOn) { musicTimer = null; return; }
+  const startT = audioCtx.currentTime + 0.05;
+  let t = startT;
+  let total = 0;
+  MELODY.forEach(note=>{
+    if(note.f > 0) playTone(note.f, t, note.d*0.85, "square", 0.045);
+    t += note.d; total += note.d;
+  });
+  let bt = startT; let bassTotal = 0;
+  BASS.forEach(note=>{
+    playTone(note.f, bt, note.d*0.9, "triangle", 0.05);
+    bt += note.d; bassTotal += note.d;
+  });
+  const loopMs = total * 1000;
+  musicTimer = setTimeout(scheduleMusicLoop, loopMs);
+}
+
+/* ============================================================
+   DESENHO PIXEL ART (canvas de baixa resolução, sem suavização)
+============================================================ */
+const canvas = document.getElementById("sprite-canvas");
+const ctx = canvas.getContext("2d");
+ctx.imageSmoothingEnabled = false;
+
+const PAL = {
+  shellShadow:"#b58a5c", shellBase:"#e8c9a0", shellSpot:"#8a6338", shellHi:"#fff3d6",
+  crack:"#3a2412", glow:"rgba(255,179,71,0.45)",
+  body:"#7c3aed", bodyDark:"#5b21b6", belly:"#fde68a",
+  wing:"#a855f7", wingDark:"#7c3aed",
+  eyeWhite:"#f5f0e8", eyeIris:"#2dd4bf", eyePupil:"#0d0815",
+  fire1:"#ffb347", fire2:"#ff6b35",
+  ground:"#241a35",
+};
+
+let bobT = 0;
+function animate(ts){
+  bobT = ts || 0;
+  drawSprite();
+  requestAnimationFrame(animate);
+}
+
+function drawSprite(){
+  ctx.clearRect(0,0,44,44);
+  const bob = Math.sin(bobT/500) * 1.4;
+  ctx.save();
+  ctx.translate(0, bob);
+  switch(state.stage){
+    case 0: drawEgg(0); break;
+    case 1: drawEgg(1); break;
+    case 2: drawEgg(2); break;
+    case 3: drawDragon(false); break;
+    default: drawDragon(true); break;
+  }
+  ctx.restore();
+}
+
+function fillEllipse(cx,cy,rx,ry,rot,color){
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(cx,cy,rx,ry,rot||0,0,Math.PI*2);
+  ctx.fill();
+}
+
+function drawEgg(level){
+  if(level >= 2){
+    ctx.save();
+    ctx.shadowColor = PAL.fire1; ctx.shadowBlur = 6;
+    fillEllipse(22,24,16,19,0, "rgba(255,179,71,0.30)");
+    ctx.restore();
+  }
+  fillEllipse(22,24,15,18,0, PAL.shellShadow);
+  fillEllipse(21,23,14,17,0, PAL.shellBase);
+  fillEllipse(15,15,2.6,1.8,0.4, PAL.shellSpot);
+  fillEllipse(27,21,2.2,1.6,-0.3, PAL.shellSpot);
+  fillEllipse(18,31,1.8,1.4,0.2, PAL.shellSpot);
+  fillEllipse(14,11,2.6,4.2,0.3, PAL.shellHi);
+
+  if(level >= 1){
+    ctx.strokeStyle = PAL.crack; ctx.lineWidth = 1.3; ctx.lineJoin="round";
+    ctx.beginPath();
+    ctx.moveTo(21,9); ctx.lineTo(19,14); ctx.lineTo(23,17); ctx.lineTo(20,22);
+    ctx.stroke();
+  }
+  if(level >= 2){
+    ctx.strokeStyle = PAL.crack; ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(10,20); ctx.lineTo(14,23); ctx.lineTo(11,27);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(32,18); ctx.lineTo(28,22); ctx.lineTo(31,26);
+    ctx.stroke();
+    fillEllipse(21,18,2,1.4,0, PAL.eyeWhite);
+    fillEllipse(21,18,0.9,0.9,0, PAL.eyeIris);
+  }
+}
+
+function drawWing(cx,cy, side, spread, big){
+  const flap = Math.sin(bobT/260) * 0.15;
+  const s = side; // 1 = right, -1 = left
+  const len = big ? 16 : 10;
+  const w = big ? 10 : 6;
+  ctx.fillStyle = PAL.wing;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + s*len*(0.9+flap), cy - w*0.4);
+  ctx.lineTo(cx + s*len*0.55, cy + w*0.9);
+  ctx.closePath();
+  ctx.fill();
+  if(big){
+    ctx.fillStyle = PAL.wingDark;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy+2);
+    ctx.lineTo(cx + s*len*0.6*(0.9+flap), cy + w*0.2);
+    ctx.lineTo(cx + s*len*0.35, cy + w*1.3);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawDragon(big){
+  const cx = 22, groundY = big ? 38 : 36;
+
+  // chao
+  fillEllipse(cx, groundY+2, big?16:12, 3, 0, PAL.ground);
+
+  if(!big){
+    fillEllipse(12,groundY-1,6,3.4,0.3, PAL.shellBase);
+    fillEllipse(32,groundY-1,6,3.4,-0.3, PAL.shellBase);
+  }
+
+  const bodyRy = big ? 11 : 8;
+  const bodyRx = big ? 12 : 9;
+  const bodyCy = groundY - bodyRy + 3;
+  const headCy = bodyCy - bodyRy - (big?5:4);
+
+  // cauda
+  ctx.strokeStyle = PAL.bodyDark; ctx.lineWidth = big?4:3; ctx.lineCap="round";
+  ctx.beginPath();
+  ctx.moveTo(cx + bodyRx*0.7, bodyCy + 2);
+  ctx.quadraticCurveTo(cx + bodyRx*1.8, bodyCy + (big?10:6), cx + bodyRx*1.5, bodyCy + (big?16:10));
+  ctx.stroke();
+
+  // asas (atras do corpo)
+  drawWing(cx - bodyRx*0.3, bodyCy - 2, -1, 1, big);
+  drawWing(cx + bodyRx*0.3, bodyCy - 2, 1, 1, big);
+
+  // espinhos na espinha
+  if(big){
+    ctx.fillStyle = PAL.bodyDark;
+    for(let i=0;i<5;i++){
+      const px = cx - 8 + i*4;
+      const py = headCy + 4 + i*1.2 - 3;
+      ctx.beginPath();
+      ctx.moveTo(px, py); ctx.lineTo(px+2, py-4); ctx.lineTo(px+4, py);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  // corpo
+  fillEllipse(cx, bodyCy, bodyRx, bodyRy, 0, PAL.body);
+  fillEllipse(cx, bodyCy + bodyRy*0.35, bodyRx*0.6, bodyRy*0.5, 0, PAL.belly);
+
+  // pernas
+  ctx.fillStyle = PAL.bodyDark;
+  ctx.fillRect(cx-bodyRx*0.6, groundY-4, 3, 5);
+  ctx.fillRect(cx+bodyRx*0.6-3, groundY-4, 3, 5);
+
+  // cabeca
+  fillEllipse(cx, headCy, big?7:6, big?7:6, 0, PAL.body);
+  fillEllipse(cx, headCy+2.5, big?4:3.2, big?2.6:2, 0, PAL.belly);
+
+  // chifres
+  ctx.fillStyle = PAL.bodyDark;
+  ctx.beginPath(); ctx.moveTo(cx-4,headCy-5); ctx.lineTo(cx-6,headCy-9); ctx.lineTo(cx-2,headCy-5); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx+4,headCy-5); ctx.lineTo(cx+6,headCy-9); ctx.lineTo(cx+2,headCy-5); ctx.closePath(); ctx.fill();
+
+  // olhos brilhantes
+  ctx.save();
+  ctx.shadowColor = PAL.eyeIris; ctx.shadowBlur = big?4:2;
+  fillEllipse(cx-2.5, headCy-0.5, 1.4,1.4,0, PAL.eyeIris);
+  fillEllipse(cx+2.5, headCy-0.5, 1.4,1.4,0, PAL.eyeIris);
+  ctx.restore();
+  fillEllipse(cx-2.5, headCy-0.5, 0.6,0.6,0, PAL.eyePupil);
+  fillEllipse(cx+2.5, headCy-0.5, 0.6,0.6,0, PAL.eyePupil);
+
+  // respiro de fogo (so no grande)
+  if(big){
+    const flick = 0.6 + Math.sin(bobT/140)*0.4;
+    ctx.globalAlpha = Math.max(0.2, flick);
+    fillEllipse(cx, headCy+7, 3.4, 2.4, 0, PAL.fire1);
+    fillEllipse(cx, headCy+9.5, 2.2, 1.6, 0, PAL.fire2);
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ============================================================
+   INTERFACE
+============================================================ */
+const gemCountEl = document.getElementById("gem-count");
+const gpsCountEl = document.getElementById("gps-count");
+const stageLabelEl = document.getElementById("stage-label");
+const spriteBtn = document.getElementById("sprite-btn");
+const stageEl = document.getElementById("stage");
+const soundBtn = document.getElementById("sound-btn");
+const shopListEl = document.getElementById("shop-list");
+const achListEl = document.getElementById("ach-list");
+const toastWrap = document.getElementById("toast-wrap");
+
+function formatNum(n){
+  n = Math.floor(n);
+  if(n < 1000) return String(n);
+  const units = ["K","M","B","T","Qa","Qi"];
+  let u = -1;
+  let val = n;
+  while(val >= 1000 && u < units.length-1){ val /= 1000; u++; }
+  return val.toFixed(val<10?2:1) + units[u];
+}
+
+function updateTopbar(){
+  gemCountEl.textContent = formatNum(state.gems);
+  gpsCountEl.textContent = "+" + formatNum(state.gps) + "/s";
+  stageLabelEl.textContent = STAGE_NAMES[state.stage];
+}
+
+function costFor(upg){
+  const owned = state.upgrades[upg.id] || 0;
+  return Math.ceil(upg.baseCost * Math.pow(1.15, owned));
+}
+
+function renderShop(){
+  shopListEl.innerHTML = "";
+  UPGRADES.forEach(upg=>{
+    const owned = state.upgrades[upg.id] || 0;
+    const cost = costFor(upg);
+    const row = document.createElement("div");
+    row.className = "shop-item";
+    row.innerHTML =
+      '<div class="icon-box">'+upg.icon+'</div>'+
+      '<div class="info">'+
+        '<div class="name">'+upg.name+'</div>'+
+        '<div class="desc">'+upg.desc+'</div>'+
+        '<div class="owned">Você tem: '+owned+'</div>'+
+      '</div>'+
+      '<button class="buy-btn pixel-font" '+(state.gems<cost?'disabled':'')+'>'+formatNum(cost)+'<br>💎</button>';
+    row.querySelector(".buy-btn").addEventListener("click", ()=>buyUpgrade(upg));
+    shopListEl.appendChild(row);
+  });
+}
+
+function buyUpgrade(upg){
+  const cost = costFor(upg);
+  if(state.gems < cost) return;
+  state.gems -= cost;
+  state.upgrades[upg.id] = (state.upgrades[upg.id]||0) + 1;
+  if(upg.type === "click") state.clickPower += upg.value;
+  else if(upg.type === "clickMult") state.clickMult *= upg.value;
+  else if(upg.type === "gps") state.gps += upg.value;
+  ensureAudio(); playSound("buy");
+  updateTopbar(); renderShop();
+  checkAchievements();
+  save();
+}
+
+function renderAchievements(){
+  achListEl.innerHTML = "";
+  ACHIEVEMENTS.forEach(a=>{
+    const unlocked = !!state.achievements[a.id];
+    const row = document.createElement("div");
+    row.className = "ach-item" + (unlocked?" unlocked":"");
+    row.innerHTML =
+      '<div class="icon-box">'+(unlocked?a.icon:"❓")+'</div>'+
+      '<div class="info">'+
+        '<div class="name">'+(unlocked?a.name:"???")+'</div>'+
+        '<div class="desc">'+(unlocked?a.desc:"Continue jogando para descobrir")+'</div>'+
+      '</div>';
+    achListEl.appendChild(row);
+  });
+}
+
+function checkAchievements(){
+  let unlockedAny = false;
+  ACHIEVEMENTS.forEach(a=>{
+    if(!state.achievements[a.id] && a.check(state)){
+      state.achievements[a.id] = true;
+      unlockedAny = true;
+      toast("🏆 Conquista: " + a.name);
+      playSound("achieve");
+    }
+  });
+  if(unlockedAny) renderAchievements();
+}
+
+function toast(msg){
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  toastWrap.appendChild(el);
+  setTimeout(()=>el.remove(), 3100);
+}
+
+/* ---------- abas ---------- */
+document.querySelectorAll(".tab-btn").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.tab;
+    document.getElementById("shop-panel").hidden = tab !== "shop";
+    document.getElementById("ach-panel").hidden = tab !== "ach";
+  });
+});
+
+/* ---------- som ---------- */
+soundBtn.addEventListener("click", ()=>{
+  state.soundOn = !state.soundOn;
+  soundBtn.textContent = state.soundOn ? "🔊" : "🔇";
+  ensureAudio();
+  if(state.soundOn){ startMusic(); } else { stopMusic(); }
+  save();
+});
+
+/* ---------- efeitos visuais ---------- */
+function spawnFloatingText(x,y,amount,crit){
+  const el = document.createElement("div");
+  el.className = "floater" + (crit?" crit":"");
+  el.textContent = (crit? "CRÍTICO! +":"+") + formatNum(amount);
+  el.style.left = (x + (Math.random()*20-10)) + "px";
+  el.style.top = y + "px";
+  stageEl.appendChild(el);
+  el.addEventListener("animationend", ()=>el.remove());
+}
+
+function spawnParticles(x,y,crit){
+  const count = crit ? 14 : 7;
+  const colors = crit ? ["#ffb347","#ff6b35"] : ["#a855f7","#2dd4bf","#d8b4fe"];
+  for(let i=0;i<count;i++){
+    const p = document.createElement("div");
+    p.className = "particle";
+    const angle = Math.random()*Math.PI*2;
+    const dist = 26 + Math.random()*36;
+    p.style.left = x+"px"; p.style.top = y+"px";
+    p.style.setProperty("--dx", Math.cos(angle)*dist+"px");
+    p.style.setProperty("--dy", Math.sin(angle)*dist+"px");
+    p.style.background = colors[Math.floor(Math.random()*colors.length)];
+    p.style.borderRadius = Math.random()<0.5 ? "50%" : "1px";
+    stageEl.appendChild(p);
+    p.addEventListener("animationend", ()=>p.remove());
+  }
+}
+
+function shakeScreen(){
+  const app = document.getElementById("app");
+  app.classList.remove("shake"); void app.offsetWidth;
+  app.classList.add("shake");
+}
+
+let emberInterval = null;
+function startEmbers(){
+  emberInterval = setInterval(()=>{
+    const e = document.createElement("div");
+    e.className = "ember";
+    const size = 2 + Math.random()*3;
+    e.style.width = size+"px"; e.style.height = size+"px";
+    e.style.left = (Math.random()*100)+"%";
+    e.style.setProperty("--drift", (Math.random()*40-20)+"px");
+    e.style.animationDuration = (3+Math.random()*3)+"s";
+    stageEl.appendChild(e);
+    setTimeout(()=>e.remove(), 6500);
+  }, 450);
+}
+
+/* ---------- evolucao ---------- */
+function checkEvolution(){
+  const newStage = computeStage(state.totalEarned);
+  if(newStage !== state.stage){
+    state.stage = newStage;
+    updateTopbar();
+    shakeScreen();
+    toast("A criatura evoluiu: " + STAGE_NAMES[newStage] + "!");
+    playSound("evolve");
+    if(navigator.vibrate) navigator.vibrate([20,30,20]);
+    checkAchievements();
+    save();
+  }
+}
+
+/* ---------- clique principal ---------- */
+function addGems(amount){
+  state.gems += amount;
+  state.totalEarned += amount;
+  updateTopbar();
+}
+
+function onTap(clientX, clientY){
+  ensureAudio();
+  const rect = stageEl.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  const crit = Math.random() < 0.05;
+  const gain = state.clickPower * state.clickMult * (crit?3:1);
+
+  state.totalClicks += 1;
+  addGems(gain);
+  spawnFloatingText(x,y,gain,crit);
+  spawnParticles(x,y,crit);
+  spriteBtn.classList.add("tap");
+  setTimeout(()=>spriteBtn.classList.remove("tap"), 100);
+  playSound(crit?"crit":"click");
+  if(crit){ shakeScreen(); if(navigator.vibrate) navigator.vibrate(25); }
+  else if(navigator.vibrate) navigator.vibrate(8);
+
+  checkEvolution();
+  checkAchievements();
+}
+
+spriteBtn.addEventListener("pointerdown", (e)=>{
+  e.preventDefault();
+  onTap(e.clientX, e.clientY);
+});
+spriteBtn.addEventListener("contextmenu", (e)=>e.preventDefault());
+
+/* ---------- loop de producao passiva ---------- */
+setInterval(()=>{
+  if(state.gps > 0){
+    addGems(state.gps * 0.2);
+    checkEvolution();
+    checkAchievements();
+  }
+}, 200);
+
+/* ---------- auto-save ---------- */
+setInterval(save, 5000);
+document.addEventListener("visibilitychange", ()=>{ if(document.hidden) save(); });
+window.addEventListener("pagehide", save);
+
+/* ============================================================
+   INICIALIZACAO
+============================================================ */
+function init(){
+  load();
+  soundBtn.textContent = state.soundOn ? "🔊" : "🔇";
+  updateTopbar();
+  renderShop();
+  renderAchievements();
+  startEmbers();
+  requestAnimationFrame(animate);
+  document.body.addEventListener("pointerdown", ensureAudio, { once:true });
+}
+
+init();
+
+})();
+</script>
+</body>
+</html>
